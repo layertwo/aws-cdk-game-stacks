@@ -1,5 +1,5 @@
 {
-  "app": "python app.py",
+  "app": "npx tsx app.ts",
   "watch": {
     "include": [
       "**"
@@ -10,7 +10,10 @@
       "requirements*.txt",
       "**/__init__.py",
       "python/__pycache__",
-      "tests"
+      "tests",
+      "node_modules",
+      "package-lock.json",
+      "build"
     ]
   },
   "context": {

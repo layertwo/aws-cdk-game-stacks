@@ -1,10 +1,10 @@
 # AWS CDK Game Stacks
 
-Infrastructure as Code for deploying containerized game servers on AWS using the AWS Cloud Development Kit (CDK).
+Infrastructure as Code for deploying containerized game servers on AWS using the AWS Cloud Development Kit (CDK) and TypeScript.
 
 ## Overview
 
-This project provides reusable CDK stacks for deploying game servers (currently Minecraft) on AWS ECS with EC2 instances. It's designed with cost optimization and automation in mind, featuring:
+This project provides reusable CDK stacks for deploying game servers (currently Minecraft) on AWS ECS. It is designed with cost optimization and automation in mind, featuring:
 
 - **Cost-Optimized Infrastructure**: Spot instances with auto-scaling groups
 - **Persistent Storage**: EFS with automated backups and lifecycle policies
@@ -18,7 +18,7 @@ This project provides reusable CDK stacks for deploying game servers (currently 
 
 ### Core Components
 
-- **ECS Cluster**: Runs containerized game servers on EC2 instances
+- **ECS Cluster**: Runs containerized game servers on EC2 or Fargate
 - **Auto Scaling Group**: Manages spot instances with capacity rebalancing
 - **EFS Storage**: Persistent game data with automated backups
 - **Lambda Functions**: DNS automation and operational tasks
@@ -37,20 +37,29 @@ The project uses a base `GameStack` class that provides common infrastructure:
 
 Game-specific stacks (e.g., `MinecraftStack`) extend `GameStack` and customize as needed.
 
+### Reusable Constructs
+
+The app uses [`@layertwo/cdk-constructs`](https://github.com/layertwo/cdk-constructs):
+
+- `PythonFunction` bundles each `lambda/` handler with `uv` inside Docker, with source-hash caching.
+- `GitHubOidcRole` creates the GitHub Actions OIDC provider and deploy role.
+- `layertwoDefaults()` registers secure defaults for buckets, tables, log groups, keys and distributions.
+
 ## Prerequisites
 
-- Python 3.11 or higher
-- [Poetry](https://python-poetry.org/) for dependency management
+- Node.js 22 or newer
+- Docker (Lambda functions are bundled at synth time)
 - AWS CLI configured with appropriate credentials
-- AWS CDK CLI: `npm install -g aws-cdk`
-- [uv](https://docs.astral.sh/uv/) (optional, for Lambda development)
+- [uv](https://docs.astral.sh/uv/) for Lambda development
+
+The CDK CLI is installed as a project dependency; use `npx cdk`.
 
 ## Quick Start
 
 ### 1. Install Dependencies
 
 ```bash
-poetry install
+npm install
 ```
 
 ### 2. Configure AWS Environment
@@ -63,76 +72,69 @@ export CDK_DEFAULT_REGION="ca-central-1"
 ### 3. Bootstrap CDK (first time only)
 
 ```bash
-cdk bootstrap
+npx cdk bootstrap
 ```
 
 ### 4. Deploy
 
 ```bash
 # Preview changes
-cdk diff
+npx cdk diff
 
 # Deploy all stacks
-cdk deploy --all
+npx cdk deploy --all
 
 # Deploy specific stack
-cdk deploy MinecraftStack
+npx cdk deploy MinecraftStack
 ```
 
 ## Configuration
 
-### Game Properties
+Game configurations are defined in `cdk/config/` using the `GameProperties` class:
 
-Game configurations are defined in `lib/config/` using the `GameProperties` dataclass:
+```ts
+import { GameProperties } from "./cdk/config";
 
-```python
-from lib.config import GameProperties, GamePort, PortType
-
-MINECRAFT_PROPS = GameProperties(
-    name="Minecraft",
-    container_image="itzg/minecraft-server:java17-jdk",
-    container_path="/data",
-    ports=[GamePort(port_type=PortType.TCP, number=25565)],
-    environment={
-        "TYPE": "PAPER",
-        "VERSION": "1.20.4",
-        # ... additional environment variables
-    },
-    auto_start=False,
-    start_time="0 23 * * FRI",  # Friday 3PM PST
-    stop_time="0 6 * * MON",    # Sunday 10PM PST
-    domain_name="g.example.com",
-    hosted_zone_id="Z0123456789ABCDEFGHIJ",
-    instance_type="t4g.large",
-    max_mib_memory=6144,
-)
+export const GAME_PROPS = new GameProperties({
+  name: "Minecraft",
+  containerImage: "itzg/minecraft-server:java21",
+  containerPath: "/data",
+  serviceType: "Fargate",
+  ports: [{ portType: "tcp", number: 25565 }],
+  environment: {
+    TYPE: "PAPER",
+    VERSION: "1.20.4",
+  },
+  autoStart: false,
+  startTime: "0 23 * * FRI", // Friday 3PM PST
+  stopTime: "0 6 * * MON", // Sunday 10PM PST
+  domainName: "g.example.com",
+  hostedZoneId: "Z0123456789ABCDEFGHIJ",
+  instanceType: "t4g.large",
+  maxMibMemory: 6144,
+});
 ```
 
 ### Adding a New Game
 
-1. Create a config file in `lib/config/your_game.py`
-2. Define game properties using `GameProperties`
-3. Create a stack class in `lib/stacks/your_game_stack.py` extending `GameStack`
-4. Add the stack to `app.py`
+1. Create a config file in `cdk/config/your-game.ts` with a `GameProperties` instance.
+2. Create a stack class in `cdk/stacks/your-game-stack.ts` extending `GameStack`.
+3. Instantiate the stack in `app.ts`.
 
 ## Project Structure
 
 ```
 .
-├── app.py                    # CDK app entry point
-├── lib/
-│   ├── stacks/              # CDK stack definitions
-│   │   ├── game_stack.py    # Base game server stack
-│   │   ├── minecraft_stack.py
-│   │   └── github_oidc_stack.py
-│   ├── constructs/          # Reusable CDK constructs
-│   ├── config/              # Game configurations
-│   └── aws_common/          # Shared AWS utilities
-├── lambda/                   # Lambda function code
-│   ├── asg_set_desired_capacity.py
-│   ├── ecs_desired_task_count.py
-│   └── ecs_update_r53.py
-└── test/                     # Test suite
+├── app.ts                    # CDK app entry point
+├── cdk/
+│   ├── config/              # Game configurations and image pins
+│   ├── aws-common/          # Shared IAM policy helpers
+│   └── stacks/              # CDK stack definitions
+│       ├── game-stack.ts
+│       ├── minecraft-stack.ts
+│       └── github-oidc-stack.ts
+├── lambda/                   # Python handlers (uv project)
+└── tests/                    # Jest tests
 ```
 
 ## Development
@@ -140,45 +142,44 @@ MINECRAFT_PROPS = GameProperties(
 ### Code Quality
 
 ```bash
-# Format code
-poetry run black .
+# Typecheck
+npm run typecheck
 
-# Sort imports
-poetry run isort .
-
-# Lint code
-poetry run flake8
+# Format check
+npm run format:check
 ```
 
 ### Testing
 
 ```bash
 # Run all tests
-poetry run pytest
+npm test
 
-# Run with coverage report
-poetry run pytest --cov=lib --cov-report=html
+# If Docker is not running, use podman
+CDK_DOCKER=podman npm test
 ```
 
-Minimum test coverage: 80%
+Minimum test coverage: 50%
+
+The Minecraft stack tests bundle the Lambda assets, so the first run takes longer.
 
 ### CDK Commands
 
 ```bash
 # Synthesize CloudFormation templates
-cdk synth
+npx cdk synth
 
 # View differences between deployed and local
-cdk diff
+npx cdk diff
 
 # Deploy stacks
-cdk deploy --all
+npx cdk deploy --all
 
 # Destroy stacks
-cdk destroy --all
+npx cdk destroy --all
 
 # List all stacks
-cdk list
+npx cdk list
 ```
 
 ## Cost Optimization
@@ -265,8 +266,8 @@ The ASG will automatically launch a replacement instance. Game data persists on 
 ## Contributing
 
 1. Follow the existing code structure and patterns
-2. Maintain test coverage above 80%
-3. Run code quality tools before committing
+2. Maintain test coverage above 50%
+3. Run `npm run typecheck` and `npm test` before committing
 4. Use conventional commit messages
 
 ## License
