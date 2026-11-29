@@ -1,19 +1,11 @@
 name: deploy
 
-# This workflow uses OpenID Connect (OIDC) to securely authenticate with AWS
-# without storing long-term access keys.
+# This workflow uses OpenID Connect (OIDC) so no long-lived AWS keys are stored.
 #
-# Setup Instructions:
-# 1. Bootstrap CDK: cd cdk && npx cdk bootstrap aws://ACCOUNT-ID/us-east-1
-# 2. Deploy OIDC stack: cd cdk && npm run deploy:oidc
-#    (Set GITHUB_ORG and GITHUB_REPO environment variables first)
-# 3. Add GitHub secret:
-#    - AWS_ROLE_ARN: From OIDC stack output
-#
-# The OIDC stack (cdk/lib/github-oidc.ts) creates:
-# - GitHub OIDC identity provider in AWS
-# - IAM role with permissions to assume CDK bootstrap roles
-# - Proper trust policy for your repository
+# Setup:
+# 1. Deploy GithubOidcStack once and put its GitHubActionsRoleArn output in the
+#    repository secret AWS_ROLE_ARN.
+# 2. Every push to mainline then deploys all stacks with that role.
 #
 # For more information:
 # https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws
@@ -27,11 +19,10 @@ on:
       - 'cdk/**'
       - 'lambda/**'
       - '.github/workflows/deploy.yml'
-      - 'pyproject.toml'
-      - 'uv.lock'
+      - 'package.json'
+      - 'package-lock.json'
       - 'cdk.json'
       - 'cdk.context.json'
-
 
 concurrency:
   group: deploy
@@ -43,9 +34,6 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-26.04-arm
-    strategy:
-      matrix:
-        python-version: ["3.14"]
     permissions:
       contents: read
       id-token: write  # Required for OIDC authentication
@@ -54,25 +42,14 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.3
-        with:
-          enable-cache: true
-          cache-dependency-glob: "uv.lock"
-
-      - name: Set up Python ${{ matrix.python-version }}
-        run: uv python install ${{ matrix.python-version }}
-
-      - name: Install dependencies
-        run: uv sync --frozen --all-extras --all-groups
-
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
           node-version: '26'
+          cache: npm
 
       - name: Install dependencies
-        run: npm install -g aws-cdk
+        run: npm ci
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
@@ -81,10 +58,10 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
 
       - name: CDK Synthesize
-        run: uv run cdk context --clear && uv run cdk synth
+        run: npx cdk context --clear && npx cdk synth
 
       - name: CDK Deploy
-        run: uv run cdk deploy --all --require-approval never --outputs-file outputs.json
+        run: npx cdk deploy --all --require-approval never --outputs-file outputs.json
 
       - name: Display deployment outputs
         run: |

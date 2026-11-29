@@ -1,0 +1,26 @@
+{
+  "name": "aws-cdk-game-stacks",
+  "private": true,
+  "license": "Apache-2.0",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "format:check": "prettier --check \"cdk/**/*.ts\" \"tests/**/*.ts\" \"app.ts\""
+  },
+  "dependencies": {
+    "@layertwo/cdk-constructs": "^0.1.0",
+    "aws-cdk-lib": "^2.278.0",
+    "cdk-monitoring-constructs": "^11.0.0",
+    "constructs": "^10.8.1"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26.6.11",
+    "aws-cdk": "^2.1149.0",
+    "jest": "^30.5.2",
+    "prettier": "^3.10.1",
+    "ts-jest": "^29.4.15",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3"
+  }
+}

@@ -12,7 +12,7 @@
     {
       customType: 'regex',
       managerFilePatterns: [
-        '/^lib/config/images\\.py$/',
+        '/^cdk\\/config\\/images\\.ts$/',
       ],
       matchStrings: [
         '"(?<depName>[a-z0-9][a-z0-9._-]*(?:/[a-z0-9._-]+)*):(?<currentValue>[^"\\s]+)"',

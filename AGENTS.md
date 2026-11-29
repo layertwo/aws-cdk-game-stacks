@@ -18,129 +18,96 @@ The architecture uses a base `GameStack` class that can be extended for specific
 ## Technology Stack
 
 ### Core Technologies
-- **Language**: Python 3.11+
-- **IaC Framework**: AWS CDK (Cloud Development Kit) v2.186+
-- **Package Manager**: Poetry
+- **Language**: TypeScript 6 (strict mode)
+- **IaC Framework**: AWS CDK v2 (`aws-cdk-lib` 2.278)
+- **Package Manager**: npm
+- **Construct Library**: `@layertwo/cdk-constructs`
 - **Cloud Provider**: AWS
 
 ### Key AWS Services
-- ECS (Elastic Container Service) with EC2 launch type
-- EFS (Elastic File System) for persistent storage
-- Auto Scaling Groups with spot instances
-- Lambda for DNS automation
-- Route53 for DNS management
-- EventBridge for event-driven automation
-- CloudWatch for logging and monitoring
+ECS (EC2 launch type and Fargate), EFS, Auto Scaling Groups, Lambda, Route53, EventBridge, CloudWatch, SNS, AWS Backup.
 
 ### Development Tools
-- **Formatter**: Black (line length: 100)
-- **Import Sorter**: isort (Black profile)
-- **Linter**: flake8
-- **Testing**: pytest with coverage (80% minimum)
+- **Testing**: Jest 30 with ts-jest and CDK assertions (50% coverage gate)
+- **Formatter**: Prettier (line width 100)
+- **Runner**: `tsx` for `app.ts`
+- **Lambda runtime**: Python 3.14, bundled from `lambda/` with `uv` inside Docker
 
 ### Common Commands
 
-#### Setup
 ```bash
-poetry install
+npm install          # Install dependencies
+npm run typecheck    # tsc --noEmit
+npm test             # Jest suite (needs Docker for Lambda bundling)
+npm run format:check # Prettier check on TypeScript sources
+
+npx cdk synth
+npx cdk diff
+npx cdk deploy --all
+npx cdk destroy --all
 ```
 
-#### CDK Operations
-```bash
-# Synthesize CloudFormation templates
-cdk synth
-
-# Deploy stacks
-cdk deploy --all
-
-# Destroy stacks
-cdk destroy --all
-
-# View differences
-cdk diff
-```
-
-#### Code Quality
-```bash
-# Format code
-poetry run black .
-
-# Sort imports
-poetry run isort .
-
-# Lint code
-poetry run flake8
-
-# Run tests with coverage
-poetry run pytest
-```
-
-#### Testing
-```bash
-# Run all tests
-poetry run pytest
-
-# Run with coverage report
-poetry run pytest --cov=lib --cov-report=html
-```
+If Docker is not running locally, point CDK at podman: `CDK_DOCKER=podman npm test`.
 
 ### Build Output
 - CDK synthesized templates: `build/cdk.out/`
-- Test coverage reports: `htmlcov/`
+- Jest coverage: `coverage/`
 
 ## Project Structure
 
-### Directory Layout
-
 ```
 .
-├── app.py                    # CDK app entry point - instantiates stacks
-├── lib/                      # Main library code
-│   ├── stacks/              # CDK stack definitions
-│   │   ├── game_stack.py    # Base game server stack (reusable)
-│   │   ├── minecraft_stack.py  # Minecraft-specific stack
-│   │   └── github_oidc_stack.py  # GitHub OIDC for CI/CD
-│   ├── constructs/          # Reusable CDK constructs
-│   │   └── traefik.py       # Traefik reverse proxy construct
-│   ├── config/              # Configuration and properties
-│   │   ├── __init__.py      # GameProperties dataclass
-│   │   └── minecraft.py     # Minecraft-specific config
-│   └── aws_common/          # Shared AWS utilities
-│       ├── ec2.py           # EC2 helper functions
-│       ├── ecs.py           # ECS helper functions
-│       └── iam.py           # IAM policy helpers
-├── lambda/                   # Lambda function code
-│   ├── asg_set_desired_capacity.py
-│   ├── ecs_desired_task_count.py
-│   └── ecs_update_r53.py    # DNS update automation
-├── test/                     # Test suite
-│   ├── conftest.py          # Pytest fixtures
-│   └── stacks/              # Stack tests
-└── build/                    # Build artifacts (gitignored)
+├── app.ts                     # CDK app entry point (App + both stacks)
+├── cdk/
+│   ├── config/
+│   │   ├── index.ts           # GameProperties, GamePort, ServiceType, PortType
+│   │   ├── images.ts          # Image pins (Renovate regex targets this file)
+│   │   └── minecraft.ts       # MINECRAFT_PROPS and mod list
+│   ├── aws-common/
+│   │   └── iam.ts             # Reusable policy statements
+│   └── stacks/
+│       ├── game-stack.ts      # Base game server stack
+│       ├── minecraft-stack.ts # Minecraft stack + monitoring
+│       └── github-oidc-stack.ts
+├── lambda/                    # Python handlers + uv project (do not port)
+├── tests/
+│   ├── config/                # Config unit tests
+│   └── stacks/                # CDK assertion tests
+├── cdk.json
+├── jest.config.js
+├── package.json
+└── tsconfig.json
 ```
 
 ### Architecture Patterns
 
 #### Stack Inheritance
-- `GameStack`: Base class for all game servers with common infrastructure (VPC, ECS, EFS, ASG)
-- Game-specific stacks (e.g., `MinecraftStack`) extend `GameStack` and override methods as needed
+- `GameStack` owns VPC, ECS cluster, ASG/launch template, EFS, task/service, lambdas.
+- `MinecraftStack` extends it and adds the monitoring facade and watchdog topic.
+- `GithubOidcStack` is independent and uses the library's `GitHubOidcRole`.
 
-#### Configuration Pattern
-- Use frozen dataclasses (`GameProperties`, `GamePort`) for type-safe configuration
-- Game configs live in `lib/config/` and are imported into `app.py`
-- Environment variables passed to containers via `environment` dict
+#### Configuration
+- `GameProperties` is a class with runtime defaults, constructed with a props object.
+- `ServiceType` and `PortType` are string unions (`"EC2" | "Fargate"`, `"tcp" | "udp"`).
+- Game configs live in `cdk/config/` and are used in `app.ts`.
 
 #### Naming Convention
-- Stack resources use `qualify_name()` method: `{GameName}{ResourceType}` (e.g., "MinecraftVpc")
-- Use PascalCase for CDK construct IDs
-- Use snake_case for Python variables and methods
+- `qualifyName()` produces `{GameName}{ResourceType}` (e.g. `MinecraftVpc`).
+- Construct IDs are load-bearing: they determine CloudFormation logical IDs. Never rename
+  one without accepting resource replacement.
 
 #### Resource Organization
-- Use `@cached_property` for expensive resource creation to ensure single instantiation
-- Common AWS utilities extracted to `lib/aws_common/` for reuse
-- Constructs in `lib/constructs/` for complex, reusable components (e.g., Traefik)
+- Lazy getters (`private _x?` + `get x()`) replace Python's `@cached_property`.
+- IAM policy helpers live in `cdk/aws-common/`.
+- The app registers `layertwoDefaults()` property injectors on the `App`.
+
+#### Lambda Functions
+- All functions use `PythonFunction` from `@layertwo/cdk-constructs`.
+- `rootDir` is `lambda/`; `index` is `src/entrypoint/__init__.py`.
+- Bundling runs `uv` inside Docker at synth time; keep `lambda/uv.lock` updated.
+- Construct IDs, function names, handlers, runtime and log groups must stay stable.
 
 #### Testing
-- Tests mirror the `lib/` structure in `test/`
-- Use CDK assertions (`Template.from_stack()`) for infrastructure testing
-- Fixtures defined in `conftest.py` for reusable test data
+- Tests mirror `cdk/` under `tests/`.
+- Use CDK assertions (`Template.fromStack`) and assert exact resource properties/IDs.
+- `tests/stacks/minecraft-stack.test.ts` needs Docker (Lambda bundling).
