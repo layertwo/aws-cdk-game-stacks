@@ -19,7 +19,6 @@ export interface GamePropertiesProps {
   autoStart?: boolean;
   startTime?: string;
   stopTime?: string;
-  enabled?: boolean;
   instanceType?: string;
   instanceConnect?: boolean;
   maxMibMemory?: number;
@@ -40,7 +39,6 @@ export class GameProperties implements GamePropertiesProps {
   readonly autoStart: boolean;
   readonly startTime?: string;
   readonly stopTime?: string;
-  readonly enabled: boolean;
   readonly instanceType: string;
   readonly instanceConnect: boolean;
   readonly maxMibMemory: number;
@@ -60,7 +58,6 @@ export class GameProperties implements GamePropertiesProps {
     this.autoStart = props.autoStart ?? false;
     this.startTime = props.startTime;
     this.stopTime = props.stopTime;
-    this.enabled = props.enabled ?? true;
     this.instanceType = props.instanceType ?? "t3a.large";
     this.instanceConnect = props.instanceConnect ?? false;
     this.maxMibMemory = props.maxMibMemory ?? 3072;

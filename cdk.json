@@ -7,9 +7,6 @@
     "exclude": [
       "README.md",
       "cdk*.json",
-      "requirements*.txt",
-      "**/__init__.py",
-      "python/__pycache__",
       "tests",
       "node_modules",
       "package-lock.json",

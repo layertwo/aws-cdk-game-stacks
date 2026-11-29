@@ -128,7 +128,6 @@ export class GameStack extends Stack {
       vpc: this.vpc,
       minCapacity: 0,
       maxCapacity: 1,
-      newInstancesProtectedFromScaleIn: false,
       capacityRebalance: true,
       launchTemplate: this.launchTemplate,
     }));
@@ -154,7 +153,6 @@ export class GameStack extends Stack {
         maxPrice: 0.05,
         interruptionBehavior: ec2.SpotInstanceInterruption.TERMINATE,
       },
-      detailedMonitoring: false,
       requireImdsv2: true,
       role: this.instanceRole,
       userData: ec2.UserData.forLinux(),
@@ -213,7 +211,6 @@ export class GameStack extends Stack {
       securityGroupName: name,
       vpc: this.vpc,
       description: `${name} security group`,
-      allowAllOutbound: true,
     });
 
     sg.addIngressRule(
@@ -239,7 +236,6 @@ export class GameStack extends Stack {
       securityGroupName: name,
       vpc: this.vpc,
       description: `${name} security group`,
-      allowAllOutbound: true,
     });
 
     sg.addIngressRule(
@@ -316,7 +312,6 @@ export class GameStack extends Stack {
   protected createContainer(): ecs.ContainerDefinition {
     const container = this.task.addContainer(`${this.props.name}Container`, {
       image: ecs.ContainerImage.fromRegistry(this.props.containerImage),
-      essential: true,
       logging: ecs.LogDrivers.awsLogs({
         streamPrefix: this.props.name,
         logRetention: logs.RetentionDays.ONE_WEEK,
@@ -451,13 +446,6 @@ export class GameStack extends Stack {
     return (this.props.hostname ?? this.props.name).toLowerCase();
   }
 
-  get fqdn(): string {
-    if (!this.props.domainName) {
-      throw new Error("domainName is required to build the fqdn");
-    }
-    return `${this.hostname}.${this.props.domainName}`;
-  }
-
   private get desiredCountSsmPath(): string {
     return `/${this.props.name.toLowerCase()}/desired-count`;
   }
@@ -485,7 +473,6 @@ export class GameStack extends Stack {
       index: LAMBDA_INDEX,
       handler,
       runtime: lambda.Runtime.PYTHON_3_14,
-      architecture: lambda.Architecture.ARM_64,
       bundling: { assetExcludes: LAMBDA_EXCLUDES },
       initialPolicy: props.initialPolicy,
       environment: props.environment,

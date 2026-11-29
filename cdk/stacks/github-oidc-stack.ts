@@ -1,4 +1,4 @@
-import { CfnOutput, Duration, Stack, StackProps } from "aws-cdk-lib";
+import { CfnOutput, Stack, StackProps } from "aws-cdk-lib";
 import * as iam from "aws-cdk-lib/aws-iam";
 import { GitHubOidcRole } from "@layertwo/cdk-constructs";
 import { Construct } from "constructs";
@@ -22,7 +22,6 @@ export class GithubOidcStack extends Stack {
       environment: props.githubEnvironment,
       branch: props.githubBranch,
       roleName: "GitHubActionsDeployRole",
-      maxSessionDuration: Duration.hours(1),
     });
 
     new CfnOutput(this, "GitHubActionsRoleArn", {
