@@ -61,13 +61,8 @@ export const MINECRAFT_PROPS = new GameProperties({
     USE_FLARE_FLAGS: "FALSE",
     SPIGOT_CLOUDWATCH_SERVER: "minecraft",
   },
-  autoStart: false,
-  startTime: "0 23 * * FRI", // Friday 3PM PST
-  stopTime: "0 6 * * MON", // Sunday 10PM PST
   domainName: "g.layertwo.dev",
   hostedZoneId: "Z09871391DBKPQ6VVS5KY",
-  instanceType: "t4g.large",
-  instanceConnect: false,
   maxMibMemory: MAX_MEMORY,
   webhookEnabled: true,
   idleShutdownMinutes: 10,
